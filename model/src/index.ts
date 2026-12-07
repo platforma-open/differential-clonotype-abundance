@@ -27,6 +27,7 @@ import {
 } from "./columns";
 import { getCountsDatasetOptions } from "./dataset";
 import { blockDataModel } from "./data_model";
+import { applyParams, deriveTemplateParams } from "./params";
 import type { BlockArgs, BlockData } from "./types";
 
 export * from "./types";
@@ -87,20 +88,10 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     return issues;
   })
 
-  // Inverse of the kind's init-params contract: every field a user sets by
-  // hand. `defaultBlockLabel` is not among them -- it is derived above from
-  // the comparison itself, never stored.
-  .templateParams((data) => ({
-    countsRef: data.countsRef,
-    filterRef: data.filterRef,
-    covariateRefs: data.covariateRefs,
-    contrastFactor: data.contrastFactor,
-    numerators: data.numerators,
-    denominator: data.denominator,
-    log2FcThreshold: data.log2FcThreshold,
-    pAdjThreshold: data.pAdjThreshold,
-    customBlockLabel: data.customBlockLabel,
-  }))
+  // The kind's init-params contract: every field a user sets by hand, see `./params`.
+  .templateParams(deriveTemplateParams)
+
+  .applyParams(applyParams)
 
   .output("countsOptions", (ctx) => getCountsDatasetOptions(ctx))
 

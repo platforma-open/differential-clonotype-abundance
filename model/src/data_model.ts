@@ -14,6 +14,7 @@ import {
   isPlRef,
 } from "@platforma-sdk/model";
 import { kind } from "@platforma-open/milaboratories.differential-clonotype-abundance.kind";
+import { DEFAULT_LOG2FC_THRESHOLD, DEFAULT_PADJ_THRESHOLD } from "./params";
 import type {
   BlockData,
   BlockDataV20260520,
@@ -44,16 +45,13 @@ export const blockDataModel = new DataModelBuilder({ kind })
   }))
   // Columns become result-pool ids and the compared groups column value ids
   .migrate<BlockData>("V20261020", toColumnIds)
-  .init(({ params }) => ({
-    customBlockLabel: params?.customBlockLabel ?? "",
-    countsRef: params?.countsRef,
-    filterRef: params?.filterRef,
-    covariateRefs: params?.covariateRefs ?? [],
-    contrastFactor: params?.contrastFactor,
-    denominator: params?.denominator,
-    numerators: params?.numerators ?? [],
-    log2FcThreshold: params?.log2FcThreshold ?? 1,
-    pAdjThreshold: params?.pAdjThreshold ?? 0.05,
+  // The defaults only: params are put onto them by the model's `applyParams`.
+  .init(() => ({
+    customBlockLabel: "",
+    covariateRefs: [],
+    numerators: [],
+    log2FcThreshold: DEFAULT_LOG2FC_THRESHOLD,
+    pAdjThreshold: DEFAULT_PADJ_THRESHOLD,
     tableState: createPlDataTableStateV2(),
     graphState: defaultGraphState(),
     alignmentModel: {},

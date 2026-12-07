@@ -1,6 +1,9 @@
 import type { BlockParams } from "@platforma-open/milaboratories.differential-clonotype-abundance.kind";
+import type { PTableColumnId } from "@platforma-sdk/model";
 import {
+  canonicalizeJson,
   createColumnValueId,
+  createDefaultPTableParams,
   createGlobalPObjectId,
   createPlDataTableStateV2,
 } from "@platforma-sdk/model";
@@ -15,6 +18,10 @@ const donor = createGlobalPObjectId("samples", "metadata.donor");
 const tissue = createGlobalPObjectId("samples", "metadata.tissue");
 const timepoint = createGlobalPObjectId("samples", "metadata.timepoint");
 const value = (column: typeof tissue, v: string) => createColumnValueId({ column, value: v });
+
+/** Columns of the results table. */
+const log2Fc: PTableColumnId = { type: "column", id: createGlobalPObjectId("dca", "log2FC") };
+const pValue: PTableColumnId = { type: "column", id: createGlobalPObjectId("dca", "pValue") };
 
 const defaults = (): BlockData => blockDataModel.getDefaultData().data;
 
@@ -36,15 +43,40 @@ function configured(): BlockData {
     // View state is opaque here: only that it is kept matters.
     tableState: {
       ...createPlDataTableStateV2(),
-      pTableParams: { sorting: [], filters: [], hiddenColIds: null },
-    } as unknown as BlockData["tableState"],
+      stateCache: [
+        {
+          sourceId: "contrast",
+          gridState: {
+            columnVisibility: { hiddenColIds: [canonicalizeJson<PTableColumnId>(pValue)] },
+          },
+          sorting: [{ column: log2Fc, ascending: false, naAndAbsentAreLeastValues: true }],
+          hiddenColIds: [pValue],
+          sheetsState: [],
+          filtersState: null,
+          defaultFiltersState: null,
+          searchString: "CASS",
+        },
+      ],
+      pTableParams: { ...createDefaultPTableParams(), sourceId: "contrast" },
+    },
     graphState: {
       title: "Tumor contrast",
       template: "dots",
       currentTab: "settings",
-      dataBindAes: { "regulation-direction": { color: { Up: "#e00", Down: "#00e" } } },
-    } as unknown as BlockData["graphState"],
-    alignmentModel: { widgets: ["consensus", "legend"] } as BlockData["alignmentModel"],
+      dataBindAes: {
+        "regulation-direction": {
+          type: "categorical",
+          palette: "triadic",
+          naAes: { color: "#cccccc", lineShape: "dotted", dotShape: "1" },
+          order: ["Up", "Down"],
+          mapping: {
+            Up: { aes: { color: "#e00000" }, colorIdx: 0 },
+            Down: { aes: { color: "#0000e0" }, colorIdx: 1 },
+          },
+        },
+      },
+    },
+    alignmentModel: { widgets: ["consensus", "legend"] },
   };
 }
 
@@ -61,7 +93,7 @@ function otherComparison(): BlockData {
     log2FcThreshold: 0.5,
     pAdjThreshold: 0.1,
     graphState: { title: "Timepoints", template: "dots", currentTab: null },
-    alignmentModel: { widgets: ["legend"] } as BlockData["alignmentModel"],
+    alignmentModel: { widgets: ["legend"] },
   };
 }
 

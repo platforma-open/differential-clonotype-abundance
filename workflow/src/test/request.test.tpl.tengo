@@ -1,0 +1,8 @@
+self := import("@platforma-sdk/workflow-tengo:tpl")
+smart := import("@platforma-sdk/workflow-tengo:smart")
+memory := import(":memory")
+
+self.defineOutputs("request")
+self.body(func(inputs) {
+	return {request: smart.createJsonResource(memory.request(inputs.dimensions, "Clonotype"))}
+})

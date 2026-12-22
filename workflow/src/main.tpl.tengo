@@ -10,6 +10,7 @@ pt := import("@platforma-sdk/workflow-tengo:pt")
 json := import("json")
 columnValue := import("@platforma-sdk/workflow-tengo:workflow.column-value")
 
+memory := import(":memory")
 pfErrorLogsConv := import(":pf-de-errors-conv")
 diffAnalysisTpl := assets.importTemplate(":diffAnalysis")
 
@@ -105,13 +106,10 @@ wf.body(func(args) {
 		csvCounts = countsTable.build()
 	}
 
-	// Size the dense analysis matrix independently of filtering and analysis.
-	statsWf := pt.workflow().cpu(defaultConvCpu).mem(defaultConvMem)
-	statsWf.frame(csvCounts, {xsvType: "csv", inferSchema: false}).select(
-		pt.col("Sample").nUnique().alias("samples"),
-		pt.col(countsSpec.axesSpec[1].annotations["pl7.app/label"]).nUnique().alias("features")
-	).saveContent("dimensions.ndjson")
-	dimensions := statsWf.run().getFileContent("dimensions.ndjson")
+	dimensions := memory.countDimensions(
+		pt.workflow().cpu(defaultConvCpu).mem(defaultConvMem),
+		csvCounts, countsSpec.axesSpec[1].annotations["pl7.app/label"]
+	)
 
 	// Restrict covariates to the samples actually present in the selected counts column.
 	sampleFilterWf := pt.workflow().cpu(defaultConvCpu).mem(defaultConvMem)

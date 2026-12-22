@@ -105,6 +105,14 @@ wf.body(func(args) {
 		csvCounts = countsTable.build()
 	}
 
+	// Size the dense analysis matrix independently of filtering and analysis.
+	statsWf := pt.workflow().cpu(defaultConvCpu).mem(defaultConvMem)
+	statsWf.frame(csvCounts, {xsvType: "csv", inferSchema: false}).select(
+		pt.col("Sample").nUnique().alias("samples"),
+		pt.col(countsSpec.axesSpec[1].annotations["pl7.app/label"]).nUnique().alias("features")
+	).saveContent("dimensions.ndjson")
+	dimensions := statsWf.run().getFileContent("dimensions.ndjson")
+
 	// Restrict covariates to the samples actually present in the selected counts column.
 	sampleFilterWf := pt.workflow().cpu(defaultConvCpu).mem(defaultConvMem)
 	countsSamples := sampleFilterWf.frame(csvCounts, {xsvType: "csv", inferSchema: false}).
@@ -146,6 +154,7 @@ wf.body(func(args) {
 		continueOrNot: continueOrNot,
 		allCounts: allCounts,
 		csvCounts: csvCounts,
+		dimensions: dimensions,
 		// Samples with a missing design value are left out by the checks and reported in the UI
 		csvCovariates: continueCheck.getFile("covariates-clean.csv"),
 		numerators: numerators,

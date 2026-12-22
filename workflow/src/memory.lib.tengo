@@ -1,0 +1,14 @@
+math := import("math")
+json := import("json")
+
+// Count the unfiltered input to bound the dense matrix even when the metadata
+// checks drop samples. The statistics never feed the analysis command.
+request := func(stats, inputType) {
+	dims := json.decode(string(stats.getData()))
+	millions := float(dims.samples) * float(dims.features) / 1000000.0
+	// Reserve twice the measured peak model, retaining the previous 32 GiB default.
+	peak := inputType == "Gene" ? 1.5 + 0.164 * millions : 3.7 + 0.161 * millions
+	return string(int(math.max(32, math.ceil(2.0 * peak)))) + "GiB"
+}
+
+export { request: request }

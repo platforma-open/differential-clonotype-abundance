@@ -9,6 +9,7 @@ xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
 pSpec := import("@platforma-sdk/workflow-tengo:pframes.spec")
 pt := import("@platforma-sdk/workflow-tengo:pt")
 json := import("json")
+memory := import(":memory")
 
 topTablePfconvParamsLib := import(":top_table_pfconv_params")
 generalDaPfconvLib := import(":general_da_pfconv")
@@ -34,6 +35,7 @@ self.validateInputs({
 	continueOrNot: "any",
 	allCounts: "any",
 	csvCounts: "any",
+	dimensions: "any",
 	csvCovariates: "any",
 	numerators: "any",
 	denominator: "any",
@@ -135,12 +137,14 @@ self.body(func(inputs) {
 		dfsDeg := []
 		dfsTopTable := []
 		contrastMap := {}
+		request := memory.request(inputs.dimensions, inputType)
 		for numerator in inputs.numerators {
 			numerator = string(numerator)
 			contrastMap[numerator + " vs " + denominator] = numerator + " vs " + denominator
 			// Add common arguments
 			diffExec := exec.builder().
 					software(software).
+					mem(request).
 					arg("-c").arg("rawCounts.csv").
 					arg("-m").arg("covariates.csv").
 					arg("-t").arg(contrastFactor.spec.annotations["pl7.app/label"]). 

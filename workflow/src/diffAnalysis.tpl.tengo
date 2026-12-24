@@ -2,7 +2,6 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 smart := import("@platforma-sdk/workflow-tengo:smart")
 ll := import("@platforma-sdk/workflow-tengo:ll")
-exec := import("@platforma-sdk/workflow-tengo:exec")
 assets := import("@platforma-sdk/workflow-tengo:assets")
 pframes := import("@platforma-sdk/workflow-tengo:pframes")
 xsv := import("@platforma-sdk/workflow-tengo:pframes.xsv")
@@ -46,8 +45,6 @@ self.validateInputs({
 		"__options__,closed": "",
 		"log2FcThreshold,omitempty": "number",
 		"pAdjThreshold,omitempty": "number",
-		"defaultConvMem,omitempty": "string",
-		"defaultConvCpu,omitempty": "number",
 		"inputType,omitempty": "string"
 	},
 	metaInputs: {
@@ -67,8 +64,6 @@ self.body(func(inputs) {
 	degPF_clonotype := {}
 	regDirPF_clonotype := {}
 	padjPF_clonotype := {}
-	defaultConvMem := inputs.params.defaultConvMem
-	defaultConvCpu := inputs.params.defaultConvCpu
 	contrastFactor := inputs.contrastFactor
 	denominator := string(inputs.denominator)
 	log2FcThreshold := inputs.params.log2FcThreshold
@@ -133,7 +128,7 @@ self.body(func(inputs) {
 		}
 
 		// Create PFrames for DEG, regulation direction and topTable
-		wf := pt.workflow().cpu(1).mem("2GiB")
+		wf := memory.table(2)
 		dfsDeg := []
 		dfsTopTable := []
 		contrastMap := {}
@@ -142,9 +137,8 @@ self.body(func(inputs) {
 			numerator = string(numerator)
 			contrastMap[numerator + " vs " + denominator] = numerator + " vs " + denominator
 			// Add common arguments
-			diffExec := exec.builder().
+			diffExec := memory.script(request).
 					software(software).
-					mem(request).
 					arg("-c").arg("rawCounts.csv").
 					arg("-m").arg("covariates.csv").
 					arg("-t").arg(contrastFactor.spec.annotations["pl7.app/label"]). 
@@ -187,7 +181,7 @@ self.body(func(inputs) {
 
 				// Add DEG export with specific import params. Adding new csv output to script with only DEGs and logFC
 				degImportParams := dcaPfconvParamsLib.getColumns(countsSpec, inputType)
-				DegPf := xsv.importFile(diffExec.getFile("DEG.csv"), "csv", degImportParams, {mem: defaultConvMem, cpu: defaultConvCpu})
+				DegPf := xsv.importFile(diffExec.getFile("DEG.csv"), "csv", degImportParams, memory.importOptions(false))
 
 
 				// Get runID label — modality-aware.
@@ -290,11 +284,11 @@ self.body(func(inputs) {
 		topTablePf := xsv.importFile(ptablerResult.getFile("concatenated_output_topTable.csv"), "csv", topTableImportParams, 
 															// This changes output format from default to per column
 															// So key will be column name and values spec and data
-															{splitDataAndSpec: true, mem: defaultConvMem, cpu: defaultConvCpu})
+															memory.importOptions(true))
 
 		// Add DEG export with specific import params. Adding new csv output to script with only DEGs and logFC
 		degImportParams = generalDaPfconvLib.getColumns(countsSpec, blockId, species, inputType)
-		DegPf := xsv.importFile(ptablerResult.getFile("concatenated_output_Deg.csv"), "csv", degImportParams, {mem: defaultConvMem, cpu: defaultConvCpu})
+		DegPf := xsv.importFile(ptablerResult.getFile("concatenated_output_Deg.csv"), "csv", degImportParams, memory.importOptions(false))
 
 		// Create contrast label Pcolumn
 		contrastExport := {

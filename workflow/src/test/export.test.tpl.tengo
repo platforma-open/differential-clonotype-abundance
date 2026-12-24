@@ -1,0 +1,15 @@
+self := import("@platforma-sdk/workflow-tengo:tpl")
+ll := import("@platforma-sdk/workflow-tengo:ll")
+file := import("@platforma-sdk/workflow-tengo:file")
+memory := import(":memory")
+
+self.defineOutputs("plain", "filtered", "covariates")
+self.body(func(inputs) {
+	// Mirror the strict column objects produced by wf.resolve.
+	col := func(id) { return ll.toStrict({spec: inputs.specs[id], data: inputs[id]}) }
+	return {
+		plain: file.exportFile(memory.exportCsv([col("counts")], undefined)),
+		filtered: file.exportFile(memory.exportCsv([col("counts")], col("subset"))),
+		covariates: file.exportFile(memory.exportCsv([col("group"), col("batch")], undefined))
+	}
+})

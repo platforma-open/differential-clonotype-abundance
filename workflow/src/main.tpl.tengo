@@ -78,21 +78,16 @@ wf.body(func(args) {
 	}
 
 	// convert PColumns to csv
-	csvCovariates := memory.exportCsv(covariates, undefined)
+	csvCovariates := memory.exportCovariates(covariates)
 	// Optional subset: only its features enter the analysis. The trace roots in the filter
 	// so downstream labels name it.
 	filterColumn := is_undefined(args.inputFilter) ? undefined : args.resolvedFilter
 
-	csvCounts := memory.exportCsv([allCounts], filterColumn)
-
-	dimensions := memory.countDimensions(
-		memory.table(16),
-		csvCounts, countsSpec.axesSpec[1].annotations["pl7.app/label"]
-	)
+	counts := memory.exportCounts(allCounts, filterColumn)
 
 	// Restrict covariates to the samples actually present in the selected counts column.
 	sampleFilterWf := memory.table(16)
-	countsSamples := sampleFilterWf.frame(csvCounts, {xsvType: "csv", inferSchema: false}).
+	countsSamples := sampleFilterWf.frame(counts.csv, {xsvType: "csv", inferSchema: false}).
 			select("Sample").
 			unique()
 	sampleFilterWf.frame(csvCovariates, {xsvType: "csv", inferSchema: false}).
@@ -130,8 +125,8 @@ wf.body(func(args) {
 	diffAnalysisInputs := {
 		continueOrNot: continueOrNot,
 		allCounts: allCounts,
-		csvCounts: csvCounts,
-		dimensions: dimensions,
+		csvCounts: counts.csv,
+		dimensions: counts.dimensions,
 		// Samples with a missing design value are left out by the checks and reported in the UI
 		csvCovariates: continueCheck.getFile("covariates-clean.csv"),
 		numerators: numerators,

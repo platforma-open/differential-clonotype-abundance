@@ -27,14 +27,14 @@ tplTest(
       batch: column("Batch", "String", sample),
     };
     const expected = {
-      plain: ["Sample,Feature ID,Count", '01,"a,b",5', "01,c,3", "1,c,7"],
+      plain: ["Sample,Feature ID,Count", '01,"a,b",5', "01,c,3", "1,c,7", "2,d,9"],
       filtered: ["Sample,Feature ID,Count", "01,c,3", "1,c,7"],
       covariates: ["Sample,Group,Batch", "01,A,X", "1,B,"],
     };
     const result = await helper.renderTemplate(
       false,
       { type: "from-file", path: "../workflow/dist/tengo/tpl/test.export.test.plj.gz" },
-      ["plain", "filtered", "covariates"],
+      ["plain", "filtered", "covariates", "plainDimensions", "filteredDimensions"],
       (tx) => {
         const data = (keyLength: number, values: Record<string, string | number>) => {
           const ref = tx.createStruct(
@@ -46,13 +46,24 @@ tplTest(
         };
         return {
           specs: tx.createValue(ML.Pl.JsonObject, JSON.stringify(specs)),
-          counts: data(2, { '["01","a,b"]': 5, '["01","c"]': 3, '["1","c"]': 7 }),
+          counts: data(2, { '["01","a,b"]': 5, '["01","c"]': 3, '["1","c"]': 7, '["2","d"]': 9 }),
           subset: data(1, { '["c"]': 1 }),
           group: data(1, { '["01"]': "A", '["1"]': "B" }),
           batch: data(1, { '["01"]': "X" }),
         };
       },
     );
+    // The subset drops the only observation of sample 2.
+    for (const [name, dimensions] of [
+      ["plainDimensions", { samples: 3, features: 3 }],
+      ["filteredDimensions", { samples: 2, features: 1 }],
+    ] as const) {
+      const actual = await awaitStableState(
+        result.computeOutput(name, (acc) => acc?.getDataAsJson()),
+        285000,
+      );
+      deepStrictEqual(actual, dimensions, name);
+    }
     for (const name of Object.keys(expected) as (keyof typeof expected)[]) {
       const handle = await awaitStableState(
         result.computeOutput(name, (acc, ctx) =>

@@ -8,16 +8,6 @@ pt := import("@platforma-sdk/workflow-tengo:pt")
 math := import("math")
 json := import("json")
 
-// Count the unfiltered input to bound the dense matrix even when the metadata
-// checks drop samples. The statistics never feed the analysis command.
-countDimensions := func(wf, csvCounts, featureColumn) {
-	wf.frame(csvCounts, {xsvType: "csv", inferSchema: false}).select(
-		pt.col("Sample").nUnique().alias("samples"),
-		pt.col(featureColumn).nUnique().alias("features")
-	).saveContent("dimensions.ndjson")
-	return wf.run().getFileContent("dimensions.ndjson")
-}
-
 request := func(stats, inputType) {
 	dims := json.decode(string(stats.getData()))
 	millions := float(dims.samples) * float(dims.features) / 1000000.0
@@ -49,7 +39,7 @@ importOptions := func(split) {
 
 // Match the full CSV export for plain columns. A subset filters the single
 // counts column by an inner join, without writing the filter to the CSV.
-exportCsv := func(columns, filter) {
+exportRows := func(wf, columns, filter) {
 	// PTabler expects plain column maps, including for columns from wf.resolve.
 	entry := func(name, col) { return pt.p.column(name, {spec: col.spec, data: col.data}) }
 	entries := []
@@ -67,18 +57,40 @@ exportCsv := func(columns, filter) {
 		axisLabel: label,
 		columnLabel: func(c) { return label(c.spec) }
 	})
-	wf := table(16)
 	df := undefined
 	if is_undefined(filter) {
 		df = wf.frame(pt.p.full(entries...)).select(pt.sc.numeric(), pt.sc.string())
 	} else {
 		df = wf.frame(pt.p.inner(entries[0], entry("subset", filter)))
 	}
-	df.select(selectors.columnSelectors...).save("result.csv")
+	return df.select(selectors.columnSelectors...)
+}
+
+exportCovariates := func(columns) {
+	wf := table(16)
+	exportRows(wf, columns, undefined).save("result.csv")
 	return wf.run().getFile("result.csv")
 }
 
+// Bound the dense matrix using the same selected rows that go to the CSV,
+// before the metadata checks can drop samples.
+saveDimensions := func(rows, featureColumn) {
+	rows.select(
+		pt.col("Sample").nUnique().alias("samples"),
+		pt.col(featureColumn).nUnique().alias("features")
+	).saveContent("dimensions.ndjson")
+}
+
+exportCounts := func(column, filter) {
+	wf := table(16)
+	rows := exportRows(wf, [column], filter)
+	rows.save("result.csv")
+	saveDimensions(rows, column.spec.axesSpec[1].annotations["pl7.app/label"])
+	result := wf.run()
+	return {csv: result.getFile("result.csv"), dimensions: result.getFileContent("dimensions.ndjson")}
+}
+
 export {
-	countDimensions: countDimensions, request: request,
-	table: table, script: script, importOptions: importOptions, exportCsv: exportCsv
+	exportCounts: exportCounts, exportCovariates: exportCovariates, saveDimensions: saveDimensions,
+	request: request, table: table, script: script, importOptions: importOptions
 }

@@ -1,0 +1,16 @@
+self := import("@platforma-sdk/workflow-tengo:tpl")
+pt := import("@platforma-sdk/workflow-tengo:pt")
+assets := import("@platforma-sdk/workflow-tengo:assets")
+render := import("@platforma-sdk/workflow-tengo:render")
+memory := import(":memory")
+
+requestTpl := assets.importTemplate(":test.request.test")
+self.defineOutputs("dimensions", "request")
+self.body(func(inputs) {
+	wf := pt.workflow().cpu(1).mem("1GiB")
+	memory.saveDimensions(wf.frame(inputs.csv, {xsvType: "csv", inferSchema: false}), "Feature ID")
+	dimensions := wf.run().getFileContent("dimensions.ndjson")
+	// Resolve the saved content in a second template, as the analysis does.
+	result := render.create(requestTpl, {dimensions: dimensions})
+	return {dimensions: dimensions, request: result.output("request")}
+})

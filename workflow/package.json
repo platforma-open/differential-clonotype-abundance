@@ -8,6 +8,7 @@
     "build": "shx rm -rf dist && pl-tengo build",
     "format": "/usr/bin/env emacs --script ./format.el || echo 'No emacs.'",
     "do-pack": "rm -f *.tgz && pnpm pack && mv *.tgz package.tgz",
+    "test": "pl-tengo test",
     "check": "pl-tengo imports && pl-tengo check"
   },
   "dependencies": {

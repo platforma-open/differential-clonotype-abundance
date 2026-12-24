@@ -1,0 +1,14 @@
+test := import("@platforma-sdk/workflow-tengo:test")
+memory := import(":memory")
+
+TestDenseMemory := func() {
+	empty := { getData: func() { return "{\"samples\":0,\"features\":0}\n" } }
+	sparse := { getData: func() { return "{\"samples\":79,\"features\":3660856}\n" } }
+	genes := { getData: func() { return "{\"samples\":1500,\"features\":60000}\n" } }
+	test.isEqual("32GiB", memory.request(empty, "Gene"))
+	test.isEqual("32GiB", memory.request(empty, "Clonotype"))
+	test.isEqual("101GiB", memory.request(sparse, "Clonotype"))
+	test.isEqual("101GiB", memory.request(sparse, "Cluster"))
+	test.isEqual("33GiB", memory.request(genes, "Gene"))
+	test.isEqual("37GiB", memory.request(genes, "Clonotype"))
+}

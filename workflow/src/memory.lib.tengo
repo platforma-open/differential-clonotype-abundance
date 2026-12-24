@@ -1,0 +1,96 @@
+exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
+constants := import("@platforma-sdk/workflow-tengo:exec.constants")
+units := import("@platforma-sdk/workflow-tengo:units")
+exportUtil := import("@platforma-sdk/workflow-tengo:pframes.export-util")
+ll := import("@platforma-sdk/workflow-tengo:ll")
+pt := import("@platforma-sdk/workflow-tengo:pt")
+math := import("math")
+json := import("json")
+
+request := func(stats, inputType) {
+	dims := json.decode(string(stats.getData()))
+	millions := float(dims.samples) * float(dims.features) / 1000000.0
+	// Reserve twice the measured peak model, retaining the previous 32 GiB default.
+	peak := inputType == "Gene" ? 1.5 + 0.164 * millions : 3.7 + 0.161 * millions
+	return string(int(math.max(32, math.ceil(2.0 * peak)))) + "GiB"
+}
+
+// Explicit mem disables PTabler retries. A flat formula keeps the same
+// request on both retry-capable and older queues.
+table := func(gib) {
+	ram := gib * units.GiB
+	return pt.workflow().cpu(1).memSlope(0).memIntercept(ram).memFloor(ram)
+}
+
+// Preserve the heavy queue defaults used by the two script steps.
+script := func(ram) {
+	cmd := exec.builder().cpu(16).mem(ram)
+	if limits.oomFallbacksSupported(constants.HEAVY_QUEUE) {
+		cmd.oomRetry()
+	}
+	return cmd
+}
+
+importOptions := func(split) {
+	ram := 16 * units.GiB
+	return { cpu: 1, memFloor: ram, memIntercept: ram, memSlope: 0, splitDataAndSpec: split }
+}
+
+// Match the full CSV export for plain columns. A subset filters the single
+// counts column by an inner join, without writing the filter to the CSV.
+exportRows := func(wf, columns, filter) {
+	// PTabler expects plain column maps, including for columns from wf.resolve.
+	entry := func(name, col) { return pt.p.column(name, {spec: col.spec, data: col.data}) }
+	entries := []
+	raw := []
+	for i, col in columns {
+		entries = append(entries, entry(string(i), col))
+		raw = append(raw, { frameKey: string(i), spec: col.spec })
+	}
+	label := func(spec) {
+		name := spec.annotations["pl7.app/label"]
+		ll.assert(is_string(name) && name != "", "Missing export label: %v", spec)
+		return name
+	}
+	selectors := exportUtil.buildExportSelectors(raw, {
+		axisLabel: label,
+		columnLabel: func(c) { return label(c.spec) }
+	})
+	df := undefined
+	if is_undefined(filter) {
+		df = wf.frame(pt.p.full(entries...)).select(pt.sc.numeric(), pt.sc.string())
+	} else {
+		df = wf.frame(pt.p.inner(entries[0], entry("subset", filter)))
+	}
+	return df.select(selectors.columnSelectors...)
+}
+
+exportCovariates := func(columns) {
+	wf := table(16)
+	exportRows(wf, columns, undefined).save("result.csv")
+	return wf.run().getFile("result.csv")
+}
+
+// Bound the dense matrix using the same selected rows that go to the CSV,
+// before the metadata checks can drop samples.
+saveDimensions := func(rows, featureColumn) {
+	rows.select(
+		pt.col("Sample").nUnique().alias("samples"),
+		pt.col(featureColumn).nUnique().alias("features")
+	).saveContent("dimensions.ndjson")
+}
+
+exportCounts := func(column, filter) {
+	wf := table(16)
+	rows := exportRows(wf, [column], filter)
+	rows.save("result.csv")
+	saveDimensions(rows, column.spec.axesSpec[1].annotations["pl7.app/label"])
+	result := wf.run()
+	return {csv: result.getFile("result.csv"), dimensions: result.getFileContent("dimensions.ndjson")}
+}
+
+export {
+	exportCounts: exportCounts, exportCovariates: exportCovariates, saveDimensions: saveDimensions,
+	request: request, table: table, script: script, importOptions: importOptions
+}
